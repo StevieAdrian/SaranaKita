@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -36,6 +36,8 @@ import { useCurrentUser } from '../hooks/use-current-user';
 import { useReportDetail } from '../hooks/use-report-detail';
 import { formatIsoDate, formatReporterRole } from '../utils/detail-format';
 import { useRole } from '@/shared/context/theme-context';
+import { useReportNote } from '../hooks/use-report-note';
+import { ReportNoteSheet } from '../components/report-note-sheet';
 type DetailRoute = RouteProp<
   { ReportDetail: { reportId: string } },
   'ReportDetail'
@@ -55,6 +57,7 @@ export function ReportDetailScreen(): React.JSX.Element {
     voting,
     recommending,
     rejecting,
+    deleting,
     comments,
     commentsError,
     submittingComment,
@@ -63,7 +66,14 @@ export function ReportDetailScreen(): React.JSX.Element {
     toggleRecommendation,
     submitReject,
     submitComment,
+    deleteCurrentReport,
   } = useReportDetail(params.reportId);
+
+  const { saveNote } = useReportNote({
+    onSuccess: async () => {
+      await reload();
+    },
+  });
 
   const [toast, setToast] = useState<{
     visible: boolean;
@@ -76,11 +86,69 @@ export function ReportDetailScreen(): React.JSX.Element {
   });
   const [showRecommendSheet, setShowRecommendSheet] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
+  const [showNoteSheet, setShowNoteSheet] = useState(false);
+
+  //Untuk Timer Catatan
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  //Check Hak Akses
   const isTeacher = user?.role === USER_ROLE.GURU;
   const isStudent = user?.role === USER_ROLE.SISWA;
-  const canVote = isStudent && report?.status === REPORT_STATUS.WAITING_VERIFICATION;
-  const canComment = isStudent;
+  const isStaff = user?.role === USER_ROLE.STAFF;
+  const isAdmin = user?.role === USER_ROLE.ADMINISTRATOR;
+
+  const isOwner =
+    !!report?.reporter?.id && !!user?.id && report.reporter.id === user.id;
+
+  // Hak akses tombol Edit dan Hapus -> Batas waktu edit laporan: 15 menit
+  const editDeadline = report
+    ? Date.parse(report.createdAt) + 15 * 60 * 1000
+    : 0;
+
+  const canStillEdit =
+    !!report &&
+    Number.isFinite(Date.parse(report.createdAt)) &&
+    now < editDeadline;
+
+  // Hak akses Edit
+  const canEditReport = isAdmin || (isOwner && canStillEdit);
+
+  // Hak akses Delete
+  const canDeleteReport = isAdmin || isOwner;
+
+  // Hak akses Tambah Catatan setelah 15 menit
+  const canAddReportNote = isOwner && !isAdmin && !canStillEdit;
+
+  // Hak akses Vote
+  const canVote =
+    isStudent && report?.status === REPORT_STATUS.WAITING_VERIFICATION;
+
+  // Hak akses Rekomendasi
+  const canRecommend = isTeacher && report?.status !== REPORT_STATUS.REJECTED;
+
+  // Hak akses Tolak
+  const canReject =
+    (isAdmin || isStaff) && report?.status !== REPORT_STATUS.REJECTED;
+
+  // Komentar
+  const canComment = isStudent || isAdmin;
 
   const handleCommentSubmit = async (text: string): Promise<boolean> => {
     const message = await submitComment(text);
@@ -118,6 +186,82 @@ export function ReportDetailScreen(): React.JSX.Element {
     }
   };
 
+  const handleEdit = () => {
+    if (!report || !canEditReport) return;
+
+    navigation.navigate('EditReport', {
+      reportId: report.id,
+    });
+  };
+
+  const handleDelete = () => {
+    if (!report || !canDeleteReport || deleting) return;
+    setShowDeleteConfirm(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    const message = await deleteCurrentReport();
+
+    if (message) {
+      setShowDeleteConfirm(false);
+
+      setToast({
+        visible: true,
+        message: message || 'Gagal menghapus laporan.',
+        type: 'error',
+      });
+
+      return;
+    }
+
+    setShowDeleteConfirm(false);
+
+    setToast({
+      visible: true,
+      message: 'Laporan berhasil dihapus.',
+      type: 'success',
+    });
+
+    redirectTimerRef.current = setTimeout(() => {
+      navigation.goBack();
+    }, 1200);
+  };
+
+  const handleAddNote = async (noteText: string) => {
+    if (!report || !canAddReportNote) return;
+
+    try {
+      await saveNote(report.id, noteText, 'create');
+
+      setShowNoteSheet(false);
+
+      setToast({
+        visible: true,
+        message: 'Catatan berhasil ditambahkan.',
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        visible: true,
+        message:
+          err instanceof Error ? err.message : 'Gagal menambahkan catatan.',
+        type: 'error',
+      });
+    }
+  };
+  console.log('=== CEK AKSES DETAIL LAPORAN ===');
+  console.log({
+    role: user?.role,
+    userId: user?.id,
+    reporterId: report?.reporter?.id,
+    isOwner,
+    isAdmin,
+    canStillEdit,
+    canEditReport,
+    canDeleteReport,
+    canAddReportNote,
+    canVote,
+  });
   const handleReject = () => {
     if (!report) return;
     setShowRejectConfirm(true);
@@ -176,7 +320,10 @@ export function ReportDetailScreen(): React.JSX.Element {
     return (
       <ScrollView contentContainerStyle={scrollContent}>
         <ReportGallery imageUrls={report.imageUrls} title={report.title} />
-        <View style={{ backgroundColor: theme.surface }} className="-mt-6 gap-5 rounded-t-3xl px-5 pt-6">
+        <View
+          style={{ backgroundColor: theme.surface }}
+          className="-mt-6 gap-5 rounded-t-3xl px-5 pt-6"
+        >
           <View className="gap-2">
             <View className="flex-row items-start gap-3">
               <Text
@@ -202,7 +349,10 @@ export function ReportDetailScreen(): React.JSX.Element {
                 {report.category.name}
               </Text>
             ) : null}
-            <Text style={{ color: theme.textSecondary }} className="text-sm leading-5">
+            <Text
+              style={{ color: theme.textSecondary }}
+              className="text-sm leading-5"
+            >
               {report.description}
             </Text>
           </View>
@@ -260,7 +410,11 @@ export function ReportDetailScreen(): React.JSX.Element {
     );
   };
 
-  if (!loading && (isNotFound || (!report && error?.toLowerCase().includes('tidak ditemukan')))) {
+  if (
+    !loading &&
+    (isNotFound ||
+      (!report && error?.toLowerCase().includes('tidak ditemukan')))
+  ) {
     return (
       <NotFoundScreen
         navigation={navigation}
@@ -271,8 +425,15 @@ export function ReportDetailScreen(): React.JSX.Element {
 
   return (
     <View className="flex-1 bg-white">
-      <ScreenHeader title="Detail Laporan" onBack={navigation.goBack} />
+      <ScreenHeader
+        title="Detail Laporan"
+        onBack={navigation.goBack}
+        role={user?.role ?? null}
+      />
+
       <View className="flex-1">{renderBody()}</View>
+
+      {/* Tombol Vote untuk Siswa */}
       {report && canVote ? (
         <View
           className="bg-white px-5 pt-3"
@@ -284,7 +445,10 @@ export function ReportDetailScreen(): React.JSX.Element {
             }}
             disabled={voting}
             accessibilityRole="button"
-            accessibilityState={{ busy: voting, selected: report.votedByMe }}
+            accessibilityState={{
+              busy: voting,
+              selected: report.votedByMe,
+            }}
             className={`min-h-[52px] items-center justify-center rounded-xl active:opacity-80 ${
               report.votedByMe ? 'border border-primary bg-white' : 'bg-primary'
             }`}
@@ -305,37 +469,46 @@ export function ReportDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
-      {report && isTeacher && report.status !== REPORT_STATUS.REJECTED ? (
+
+      {/* Tombol Tolak untuk Admin dan Staff */}
+      {report && canReject ? (
         <View
-          className="flex-row gap-3 px-5 pt-4"
-          style={{
-            backgroundColor: palette.teacherPrimary,
-            paddingBottom: insets.bottom + 16,
-          }}
+          className="bg-white px-5 pt-3"
+          style={{ paddingBottom: insets.bottom + 12 }}
         >
-          {/* Tombol Tolak */}
           <Pressable
             onPress={handleReject}
             disabled={rejecting || recommending}
             accessibilityRole="button"
             accessibilityLabel="Tolak laporan"
             accessibilityState={{ busy: rejecting }}
-            className="min-h-[52px] flex-1 flex-row items-center justify-center gap-2 rounded-xl border-2 border-white bg-transparent active:opacity-70"
+            className="min-h-[52px] flex-row items-center justify-center gap-2 rounded-xl bg-red-600 active:opacity-70"
           >
             {rejecting ? (
               <ActivityIndicator color={palette.white} />
             ) : (
               <>
                 <Text className="text-base font-bold text-white">✕</Text>
-                <Text className="text-base font-semibold text-white">Tolak</Text>
+                <Text className="text-base font-semibold text-white">
+                  Tolak
+                </Text>
               </>
             )}
           </Pressable>
-          {/* Tombol Rekomendasi */}
+        </View>
+      ) : null}
+
+      {/* Tombol Rekomendasi untuk Guru */}
+      {report && canRecommend ? (
+        <View
+          className="px-5 pt-3"
+          style={{
+            backgroundColor: palette.teacherPrimary,
+            paddingBottom: insets.bottom + 12,
+          }}
+        >
           <Pressable
-            onPress={() => {
-              setShowRecommendSheet(true);
-            }}
+            onPress={() => setShowRecommendSheet(true)}
             disabled={recommending || rejecting}
             accessibilityRole="button"
             accessibilityLabel={
@@ -343,8 +516,11 @@ export function ReportDetailScreen(): React.JSX.Element {
                 ? 'Batalkan rekomendasi'
                 : 'Rekomendasikan laporan'
             }
-            accessibilityState={{ busy: recommending, selected: report.recommendedByMe }}
-            className="min-h-[52px] flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-white active:opacity-80"
+            accessibilityState={{
+              busy: recommending,
+              selected: report.recommendedByMe,
+            }}
+            className="min-h-[52px] flex-row items-center justify-center gap-2 rounded-xl bg-white active:opacity-80"
           >
             {recommending ? (
               <ActivityIndicator color={palette.teacherPrimary} />
@@ -367,14 +543,96 @@ export function ReportDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
+
+      {/* Tombol Edit dan Hapus untuk Owner dan Admin */}
+      {report && (canEditReport || canAddReportNote || canDeleteReport) ? (
+        <View
+          className="flex-row gap-3 bg-white px-5 pt-1"
+          style={{
+            backgroundColor: isTeacher ? palette.teacherPrimary : '#FFFFFF',
+            paddingBottom: insets.bottom + 12,
+          }}
+        >
+          {/* Edit atau Tambah Catatan */}
+          {canEditReport ? (
+            <Pressable
+              onPress={handleEdit}
+              accessibilityRole="button"
+              accessibilityLabel="Edit laporan"
+              className="min-h-[52px] flex-1 justify-center rounded-xl border px-4 active:opacity-70"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: theme.primary,
+              }}
+            >
+              <Text
+                className="text-center font-semibold"
+                style={{ color: theme.primary }}
+              >
+                Edit Laporan
+              </Text>
+            </Pressable>
+          ) : canAddReportNote ? (
+            <Pressable
+              onPress={() => setShowNoteSheet(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Tambah catatan laporan"
+              className="min-h-[52px] flex-1 justify-center rounded-xl border px-4 active:opacity-70"
+              style={{
+                backgroundColor: theme.surface,
+                borderColor: theme.primary,
+              }}
+            >
+              <Text
+                className="text-center font-semibold"
+                style={{ color: theme.primary }}
+              >
+                + Catatan
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {/* Hapus */}
+          {canDeleteReport ? (
+            <Pressable
+              onPress={handleDelete}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus laporan"
+              className="min-h-[52px] flex-1 justify-center rounded-xl px-4 active:opacity-70"
+              style={{
+                backgroundColor: theme.dangerSurface,
+              }}
+            >
+              <Text
+                className="text-center font-semibold"
+                style={{ color: theme.danger }}
+              >
+                Hapus Laporan
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Sheet Rekomendasi */}
       <RecommendationSheet
         visible={showRecommendSheet}
         loading={recommending}
-        onSubmit={(reason) => {
+        onSubmit={reason => {
           handleRecommendation(reason).catch(() => {});
         }}
         onCancel={() => setShowRecommendSheet(false)}
       />
+      <ReportNoteSheet
+        visible={showNoteSheet}
+        mode="create"
+        initialNote=""
+        onClose={() => setShowNoteSheet(false)}
+        onSave={handleAddNote}
+        buttonColor={isTeacher ? palette.teacherPrimary : palette.primary}
+      />
+
+      {/* Konfirmasi Tolak */}
       <ConfirmationModal
         visible={showRejectConfirm}
         title="Tolak Laporan?"
@@ -388,6 +646,21 @@ export function ReportDetailScreen(): React.JSX.Element {
         }}
         onCancel={() => setShowRejectConfirm(false)}
       />
+      {/* Konfirmasi Hapus */}
+      <ConfirmationModal
+        visible={showDeleteConfirm}
+        title="Hapus Laporan?"
+        message="Laporan yang dihapus tidak dapat dikembalikan. Yakin ingin menghapus?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        tone="danger"
+        loading={deleting}
+        onConfirm={() => {
+          handleConfirmDelete().catch(() => {});
+        }}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
+
       <Toast
         visible={toast.visible}
         message={toast.message}

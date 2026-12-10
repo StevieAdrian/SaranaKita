@@ -1,5 +1,7 @@
 export {
   createReport,
+  updateReport,
+  deleteReport,
   type CreateReportInput,
   type Report,
 } from './report.api';

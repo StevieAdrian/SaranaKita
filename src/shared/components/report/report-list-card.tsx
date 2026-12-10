@@ -38,6 +38,7 @@ export type ReportListCardProps = {
   action?: ReportListCardAction;
   onPress?: () => void;
   canEdit?: boolean;
+  isOwner?: boolean;
   onEditPress?: () => void;
   canAddNote?: boolean;
   note?: ReportNoteData | null;
@@ -67,6 +68,7 @@ export function ReportListCard({
   action,
   onPress,
   canEdit = false,
+  isOwner = false,
   onEditPress,
   canAddNote = false,
   note = null,
@@ -100,54 +102,80 @@ export function ReportListCard({
         accessibilityLabel={`${title}, ${location}`}
         className="gap-4 p-4 active:opacity-80"
       >
-        <View className="flex-row gap-3">
-          <ReportThumbnail uri={imageUrl} className="h-24 w-24 rounded-md" />
-          <View className="flex-1 gap-1.5">
-            <View className="flex-row items-start gap-2">
-              <Text
-                numberOfLines={1}
-                style={{ color: theme.textHeading }}
-                className="flex-1 text-base font-bold"
-              >
-                {title}
-              </Text>
-              <View
-                style={{
-                  backgroundColor: isDark ? theme.primarySoft : '#DBEAFE',
-                }}
-                className="rounded-md px-2 py-0.5"
-              >
-                <Text
-                  style={{ color: isDark ? theme.primary : palette.navy }}
-                  className="text-xs font-semibold"
+        <View>
+          {isOwner ? (
+            <>
+              <View className="mb-2 self-start">
+                <View
+                  className="rounded-br-md rounded-tl-md px-3 py-1"
+                  style={{
+                    backgroundColor: theme.primary,
+                  }}
                 >
-                  {badgeLabel ?? location}
-                </Text>
+                  <Text className="text-xs font-bold text-white">
+                    ⚑ Laporan Saya
+                  </Text>
+                </View>
               </View>
+            </>
+          ) : (
+            <>
+              <View></View>
+            </>
+          )}
+          <View className="flex-row gap-3">
+            <ReportThumbnail uri={imageUrl} className="h-24 w-24 rounded-md" />
+            <View className="flex-1 gap-1.5">
+              <View className="flex-row items-start gap-2">
+                <Text
+                  numberOfLines={1}
+                  style={{ color: theme.textHeading }}
+                  className="flex-1 text-base font-bold"
+                >
+                  {title} test
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: isDark ? theme.primarySoft : '#DBEAFE',
+                  }}
+                  className="rounded-md px-2 py-0.5"
+                >
+                  <Text
+                    style={{ color: isDark ? theme.primary : palette.navy }}
+                    className="text-xs font-semibold"
+                  >
+                    {badgeLabel ?? location}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                numberOfLines={2}
+                style={{ color: theme.textSecondary }}
+                className="text-sm"
+              >
+                {description}
+              </Text>
+              <StatusBadge status={status} />
+            </View>
+          </View>
+
+          <View className="gap-1">
+            <View className="flex-row justify-between">
+              <Text style={{ color: theme.textMuted }} className="text-xs">
+                Dilaporkan oleh:
+              </Text>
+              <Text style={{ color: theme.textMuted }} className="text-xs">
+                {date}
+              </Text>
             </View>
             <Text
-              numberOfLines={2}
-              style={{ color: theme.textSecondary }}
+              numberOfLines={1}
+              style={{ color: theme.textHeading }}
               className="text-sm"
             >
-              {description}
+              {reporter}
             </Text>
-            <StatusBadge status={status} />
           </View>
-        </View>
-
-        <View className="gap-1">
-          <View className="flex-row justify-between">
-            <Text style={{ color: theme.textMuted }} className="text-xs">Dilaporkan oleh:</Text>
-            <Text style={{ color: theme.textMuted }} className="text-xs">{date}</Text>
-          </View>
-          <Text
-            numberOfLines={1}
-            style={{ color: theme.textHeading }}
-            className="text-sm"
-          >
-            {reporter}
-          </Text>
         </View>
       </Pressable>
       {showProgress && (
@@ -178,9 +206,15 @@ export function ReportListCard({
         className="flex-row items-center justify-between border-t px-4 py-3"
       >
         <Text style={{ color: theme.textSecondary }} className="text-sm">
-          <Text style={{ color: theme.textHeading }} className="font-bold">{votes}</Text> Votes
+          <Text style={{ color: theme.textHeading }} className="font-bold">
+            {votes}
+          </Text>{' '}
+          Votes
           {'   '}
-          <Text style={{ color: theme.textHeading }} className="font-bold">{comments}</Text> Komentar
+          <Text style={{ color: theme.textHeading }} className="font-bold">
+            {comments}
+          </Text>{' '}
+          Komentar
         </Text>
 
         {canEdit && onEditPress ? (
@@ -194,7 +228,9 @@ export function ReportListCard({
             }}
             className="min-h-[44px] justify-center rounded-lg border px-4 active:opacity-70"
           >
-            <Text style={{ color: theme.primary }} className="font-semibold">Edit Laporan</Text>
+            <Text style={{ color: theme.primary }} className="font-semibold">
+              Edit Laporan
+            </Text>
           </Pressable>
         ) : canAddNote ? (
           <View className="flex-row items-center gap-2">
@@ -210,7 +246,10 @@ export function ReportListCard({
                   }}
                   className="min-h-[44px] justify-center rounded-lg border px-3 active:opacity-70"
                 >
-                  <Text style={{ color: theme.primary }} className="font-semibold">
+                  <Text
+                    style={{ color: theme.primary }}
+                    className="font-semibold"
+                  >
                     Ubah Catatan
                   </Text>
                 </Pressable>
@@ -221,7 +260,12 @@ export function ReportListCard({
                   style={{ backgroundColor: theme.dangerSurface }}
                   className="min-h-[44px] justify-center rounded-lg px-3 active:opacity-70"
                 >
-                  <Text style={{ color: theme.danger }} className="font-semibold">Hapus</Text>
+                  <Text
+                    style={{ color: theme.danger }}
+                    className="font-semibold"
+                  >
+                    Hapus
+                  </Text>
                 </Pressable>
               </>
             ) : (
@@ -235,7 +279,12 @@ export function ReportListCard({
                 }}
                 className="min-h-[44px] justify-center rounded-lg border px-4 active:opacity-70"
               >
-                <Text style={{ color: theme.primary }} className="font-semibold">+ Catatan</Text>
+                <Text
+                  style={{ color: theme.primary }}
+                  className="font-semibold"
+                >
+                  + Catatan
+                </Text>
               </Pressable>
             )}
           </View>
@@ -249,10 +298,10 @@ export function ReportListCard({
             style={
               isMuted
                 ? {
-                  backgroundColor: theme.surface,
-                  borderColor: actionColor,
-                  borderWidth: 1,
-                }
+                    backgroundColor: theme.surface,
+                    borderColor: actionColor,
+                    borderWidth: 1,
+                  }
                 : { backgroundColor: actionColor }
             }
             className="min-h-[44px] justify-center rounded-lg px-6 active:opacity-70"
@@ -262,7 +311,11 @@ export function ReportListCard({
                 <Image
                   source={addVotesIcon}
                   accessibilityLabel="Add Vote"
-                  style={{ width: 18, height: 18, tintColor: isMuted ? actionColor : '#FFFFFF' }}
+                  style={{
+                    width: 18,
+                    height: 18,
+                    tintColor: isMuted ? actionColor : '#FFFFFF',
+                  }}
                   resizeMode="contain"
                 />
               )}
