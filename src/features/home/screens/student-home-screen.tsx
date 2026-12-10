@@ -243,6 +243,7 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
             comments={item.comments}
             onPress={() => openDetail(item.id)}
             canEdit={isOwner && canStillEdit}
+            isOwner = {isOwner}
             onEditPress={() => openEdit(item.id)}
             canAddNote={isOwner && !canStillEdit}
             note={item.note}

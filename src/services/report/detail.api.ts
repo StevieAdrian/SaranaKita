@@ -46,6 +46,7 @@ export type ReportDetail = {
   readonly status: ReportStatus;
   readonly imageUrls: readonly string[];
   readonly reporter: {
+    readonly id: string; //baru ditambah
     readonly name: string;
     readonly role: UserRole | null;
     readonly className: string | null;
