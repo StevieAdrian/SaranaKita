@@ -38,6 +38,15 @@ import { formatIsoDate, formatReporterRole } from '../utils/detail-format';
 import { useRole } from '@/shared/context/theme-context';
 import { useReportNote } from '../hooks/use-report-note';
 import { ReportNoteSheet } from '../components/report-note-sheet';
+import { getReportEvaluasi } from '@/services/report/feed.api';
+import { useReportEvaluasi } from '@/features/history/hooks/use-report-evaluasi';
+import { EvaluationBanner } from '@/features/home/components/evaluation-banner';
+import { EvaluasiSheet } from '@/features/history/components/evaluasi-sheet';
+import {
+  getReportRecommendations,
+  ReportEngagementPerson,
+} from '@/services/report';
+import { RecommendationListModal } from '../components/recommendation-list-modal';
 type DetailRoute = RouteProp<
   { ReportDetail: { reportId: string } },
   'ReportDetail'
@@ -69,7 +78,8 @@ export function ReportDetailScreen(): React.JSX.Element {
     deleteCurrentReport,
   } = useReportDetail(params.reportId);
 
-  const { saveNote } = useReportNote({
+  const [noteMode, setNoteMode] = useState<'create' | 'edit'>('create');
+  const { saveNote, removeNote, isDeleting } = useReportNote({
     onSuccess: async () => {
       await reload();
     },
@@ -84,9 +94,32 @@ export function ReportDetailScreen(): React.JSX.Element {
     message: '',
     type: 'error',
   });
+
+  const handleConfirmDeleteNote = async () => {
+    if (!report) return;
+
+    try {
+      await removeNote(report.id);
+      setShowDeleteNoteConfirm(false);
+
+      setToast({
+        visible: true,
+        message: 'Catatan berhasil dihapus.',
+        type: 'success',
+      });
+    } catch (err) {
+      setToast({
+        visible: true,
+        message:
+          err instanceof Error ? err.message : 'Gagal menghapus catatan.',
+        type: 'error',
+      });
+    }
+  };
   const [showRecommendSheet, setShowRecommendSheet] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showDeleteNoteConfirm, setShowDeleteNoteConfirm] = useState(false);
 
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -97,6 +130,82 @@ export function ReportDetailScreen(): React.JSX.Element {
     };
   }, []);
   const [showNoteSheet, setShowNoteSheet] = useState(false);
+
+  //Untuk evaluasi laporan
+  const [evaluatedByMe, setEvaluatedByMe] = useState(false);
+  const [hasEvaluations, setHasEvaluations] = useState(false);
+  const [showEvaluationSheet, setShowEvaluationSheet] = useState(false);
+
+  //Untuk Rekomendasi
+  const [recommendationList, setRecommendationList] = useState<
+    ReportEngagementPerson[]
+  >([]);
+
+  const [showRecommendationModal, setShowRecommendationModal] = useState(false);
+
+  const [loadingRecommendations, setLoadingRecommendations] = useState(false);
+
+  const handleShowRecommendations = async () => {
+    if (!report) return;
+
+    setShowRecommendationModal(true);
+    setLoadingRecommendations(true);
+
+    try {
+      const data = await getReportRecommendations(report.id);
+      setRecommendationList(data);
+    } catch (error) {
+      console.error('Gagal mengambil rekomendasi:', error);
+      setToast({
+        visible: true,
+        message: 'Gagal mengambil daftar rekomendasi guru.',
+        type: 'error',
+      });
+    } finally {
+      setLoadingRecommendations(false);
+    }
+  };
+
+  //Untuk check laporan diawal apakah laporannya laporan yang divote/dimiliki/direkom dan apakah sudah dievaluasi
+  useEffect(() => {
+    let active = true;
+
+    async function checkEvaluations() {
+      //Kalo status blm selesai/bukan laporannya
+      if (!report || report.status !== 'done' || !user?.id) {
+        setEvaluatedByMe(false);
+        setHasEvaluations(false);
+        return;
+      }
+
+      //Check apakah lapornnya sudah dievaluasi belum (by report id)
+      try {
+        const evaluations = await getReportEvaluasi(report.id);
+
+        if (!active) return;
+
+        setHasEvaluations(evaluations.length > 0);
+
+        //Check by id
+        setEvaluatedByMe(
+          evaluations.some(evaluation => evaluation.evaluator_id === user.id),
+        );
+      } catch (error) {
+        console.error('Gagal mengambil evaluasi:', error);
+
+        if (active) {
+          setEvaluatedByMe(false);
+          setHasEvaluations(false);
+        }
+      }
+    }
+
+    void checkEvaluations();
+
+    return () => {
+      active = false;
+    };
+  }, [report?.id, report?.status, user?.id]);
 
   //Untuk Timer Catatan
   const [now, setNow] = useState(() => Date.now());
@@ -117,6 +226,33 @@ export function ReportDetailScreen(): React.JSX.Element {
   const isOwner =
     !!report?.reporter?.id && !!user?.id && report.reporter.id === user.id;
 
+  // Hak akses evaluasi
+  const isReportCompleted = report?.status === 'done';
+
+  const canAccessEvaluation =
+    isAdmin ||
+    (isStudent && (isOwner || !!report?.votedByMe)) ||
+    (isTeacher && (isOwner || !!report?.recommendedByMe)) ||
+    (isStaff && isOwner);
+
+  // Tampilkan banner evaluasi
+  const showEvaluationBanner =
+    !!report && isReportCompleted && canAccessEvaluation;
+  const handleViewEvaluations = () => {
+    if (!report) return;
+
+    navigation.navigate('EvaluationReport', {
+      reportId: report.id,
+      reportTitle: report.title,
+    });
+  };
+  const { submitEvaluasi } = useReportEvaluasi({
+    onSuccess: async () => {
+      setShowEvaluationSheet(false);
+      await reload();
+    },
+  });
+
   // Hak akses tombol Edit dan Hapus -> Batas waktu edit laporan: 15 menit
   const editDeadline = report
     ? Date.parse(report.createdAt) + 15 * 60 * 1000
@@ -133,8 +269,9 @@ export function ReportDetailScreen(): React.JSX.Element {
   // Hak akses Delete
   const canDeleteReport = isAdmin || isOwner;
 
-  // Hak akses Tambah Catatan setelah 15 menit
-  const canAddReportNote = isOwner && !isAdmin && !canStillEdit;
+  // Hak akses Tambah Catatan setelah 15 menit dan Check catatan sudah ada belum
+  const canManageReportNote = isOwner && !isAdmin && !canStillEdit;
+  const hasReportNote = !!report?.note;
 
   // Hak akses Vote
   const canVote =
@@ -228,40 +365,31 @@ export function ReportDetailScreen(): React.JSX.Element {
   };
 
   const handleAddNote = async (noteText: string) => {
-    if (!report || !canAddReportNote) return;
+    if (!report || !canManageReportNote) return;
 
     try {
-      await saveNote(report.id, noteText, 'create');
+      await saveNote(report.id, noteText, noteMode);
 
       setShowNoteSheet(false);
 
       setToast({
         visible: true,
-        message: 'Catatan berhasil ditambahkan.',
+        message:
+          noteMode === 'create'
+            ? 'Catatan berhasil ditambahkan.'
+            : 'Catatan berhasil diperbarui.',
         type: 'success',
       });
     } catch (err) {
       setToast({
         visible: true,
         message:
-          err instanceof Error ? err.message : 'Gagal menambahkan catatan.',
+          err instanceof Error ? err.message : 'Gagal menyimpan catatan.',
         type: 'error',
       });
     }
   };
-  console.log('=== CEK AKSES DETAIL LAPORAN ===');
-  console.log({
-    role: user?.role,
-    userId: user?.id,
-    reporterId: report?.reporter?.id,
-    isOwner,
-    isAdmin,
-    canStillEdit,
-    canEditReport,
-    canDeleteReport,
-    canAddReportNote,
-    canVote,
-  });
+
   const handleReject = () => {
     if (!report) return;
     setShowRejectConfirm(true);
@@ -324,6 +452,14 @@ export function ReportDetailScreen(): React.JSX.Element {
           style={{ backgroundColor: theme.surface }}
           className="-mt-6 gap-5 rounded-t-3xl px-5 pt-6"
         >
+          //Check Evaluasi
+          {showEvaluationBanner && (
+            <EvaluationBanner
+              hasEvaluated={evaluatedByMe}
+              onAdd={() => setShowEvaluationSheet(true)}
+              onView={handleViewEvaluations}
+            />
+          )}
           <View className="gap-2">
             <View className="flex-row items-start gap-3">
               <Text
@@ -355,14 +491,25 @@ export function ReportDetailScreen(): React.JSX.Element {
             >
               {report.description}
             </Text>
-          </View>
+            // Tampilkan Note
+            {report.note && (
+              <View className="mt-2 rounded-[8px] border border-primary bg-white px-4 py-2">
+                <Text className="mb-2 text-base font-semibold">
+                  Catatan Laporan
+                </Text>
 
+                <Text className="text-sm leading-6 text-gray-600">
+                  {report.note.text}
+                </Text>
+              </View>
+            )}
+          </View>
           <DetailStats
             votes={report.votes}
-            recommendations={report.recommendations}
             comments={report.comments}
+            recommendations={report.recommendations}
+            onRecommendationPress={handleShowRecommendations}
           />
-
           <ReporterCard
             name={report.reporter.name}
             roleLabel={formatReporterRole(
@@ -372,7 +519,6 @@ export function ReportDetailScreen(): React.JSX.Element {
             avatarUrl={report.reporter.avatarUrl}
             date={formatIsoDate(report.createdAt)}
           />
-
           <View className="gap-4">
             <View className="flex-row items-center justify-between">
               <Text
@@ -394,7 +540,6 @@ export function ReportDetailScreen(): React.JSX.Element {
             <ReportProgress status={report.status} />
             <ReportTimeline events={report.timeline} color={progress.color} />
           </View>
-
           <CommentSection
             count={report.comments}
             userName={user?.displayName ?? ''}
@@ -404,6 +549,13 @@ export function ReportDetailScreen(): React.JSX.Element {
             submitting={submittingComment}
             onSubmit={handleCommentSubmit}
             onRetry={reload}
+          />
+          <EvaluasiSheet
+            visible={showEvaluationSheet}
+            reportId={report?.id ?? null}
+            reportTitle={report?.title ?? ''}
+            onClose={() => setShowEvaluationSheet(false)}
+            onSubmit={submitEvaluasi}
           />
         </View>
       </ScrollView>
@@ -430,9 +582,7 @@ export function ReportDetailScreen(): React.JSX.Element {
         onBack={navigation.goBack}
         role={user?.role ?? null}
       />
-
       <View className="flex-1">{renderBody()}</View>
-
       {/* Tombol Vote untuk Siswa */}
       {report && canVote ? (
         <View
@@ -469,7 +619,6 @@ export function ReportDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
-
       {/* Tombol Tolak untuk Admin dan Staff */}
       {report && canReject ? (
         <View
@@ -497,7 +646,6 @@ export function ReportDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
-
       {/* Tombol Rekomendasi untuk Guru */}
       {report && canRecommend ? (
         <View
@@ -543,9 +691,8 @@ export function ReportDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
-
       {/* Tombol Edit dan Hapus untuk Owner dan Admin */}
-      {report && (canEditReport || canAddReportNote || canDeleteReport) ? (
+      {report && (canEditReport || canManageReportNote || canDeleteReport) ? (
         <View
           className="flex-row gap-3 bg-white px-5 pt-1"
           style={{
@@ -553,12 +700,11 @@ export function ReportDetailScreen(): React.JSX.Element {
             paddingBottom: insets.bottom + 12,
           }}
         >
-          {/* Edit atau Tambah Catatan */}
+          {/* Edit Laporan */}
           {canEditReport ? (
             <Pressable
               onPress={handleEdit}
               accessibilityRole="button"
-              accessibilityLabel="Edit laporan"
               className="min-h-[52px] flex-1 justify-center rounded-xl border px-4 active:opacity-70"
               style={{
                 backgroundColor: theme.surface,
@@ -572,11 +718,16 @@ export function ReportDetailScreen(): React.JSX.Element {
                 Edit Laporan
               </Text>
             </Pressable>
-          ) : canAddReportNote ? (
+          ) : null}
+
+          {/* Tambah atau Edit Catatan */}
+          {canManageReportNote ? (
             <Pressable
-              onPress={() => setShowNoteSheet(true)}
+              onPress={() => {
+                setNoteMode(hasReportNote ? 'edit' : 'create');
+                setShowNoteSheet(true);
+              }}
               accessibilityRole="button"
-              accessibilityLabel="Tambah catatan laporan"
               className="min-h-[52px] flex-1 justify-center rounded-xl border px-4 active:opacity-70"
               style={{
                 backgroundColor: theme.surface,
@@ -587,21 +738,35 @@ export function ReportDetailScreen(): React.JSX.Element {
                 className="text-center font-semibold"
                 style={{ color: theme.primary }}
               >
-                + Catatan
+                {hasReportNote ? 'Edit Catatan' : '+ Catatan'}
               </Text>
             </Pressable>
           ) : null}
 
-          {/* Hapus */}
+          {/* Hapus Catatan */}
+          {canManageReportNote && hasReportNote ? (
+            <Pressable
+              onPress={() => setShowDeleteNoteConfirm(true)}
+              accessibilityRole="button"
+              className="min-h-[52px] flex-1 justify-center rounded-xl px-4 active:opacity-70"
+              style={{ backgroundColor: theme.dangerSurface }}
+            >
+              <Text
+                className="text-center font-semibold"
+                style={{ color: theme.danger }}
+              >
+                Hapus Catatan
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {/* Hapus Laporan */}
           {canDeleteReport ? (
             <Pressable
               onPress={handleDelete}
               accessibilityRole="button"
-              accessibilityLabel="Hapus laporan"
               className="min-h-[52px] flex-1 justify-center rounded-xl px-4 active:opacity-70"
-              style={{
-                backgroundColor: theme.dangerSurface,
-              }}
+              style={{ backgroundColor: theme.dangerSurface }}
             >
               <Text
                 className="text-center font-semibold"
@@ -613,7 +778,6 @@ export function ReportDetailScreen(): React.JSX.Element {
           ) : null}
         </View>
       ) : null}
-
       {/* Sheet Rekomendasi */}
       <RecommendationSheet
         visible={showRecommendSheet}
@@ -623,15 +787,21 @@ export function ReportDetailScreen(): React.JSX.Element {
         }}
         onCancel={() => setShowRecommendSheet(false)}
       />
+      {/* Untuk Tampilin semua Rekomendasi */}
+      <RecommendationListModal
+        visible={showRecommendationModal}
+        loading={loadingRecommendations}
+        recommendations={recommendationList}
+        onClose={() => setShowRecommendationModal(false)}
+      />
       <ReportNoteSheet
         visible={showNoteSheet}
-        mode="create"
-        initialNote=""
+        mode={noteMode}
+        initialNote={report?.note?.text ?? ''}
         onClose={() => setShowNoteSheet(false)}
         onSave={handleAddNote}
         buttonColor={isTeacher ? palette.teacherPrimary : palette.primary}
       />
-
       {/* Konfirmasi Tolak */}
       <ConfirmationModal
         visible={showRejectConfirm}
@@ -646,7 +816,7 @@ export function ReportDetailScreen(): React.JSX.Element {
         }}
         onCancel={() => setShowRejectConfirm(false)}
       />
-      {/* Konfirmasi Hapus */}
+      {/* Konfirmasi Hapus Laporan */}
       <ConfirmationModal
         visible={showDeleteConfirm}
         title="Hapus Laporan?"
@@ -660,7 +830,20 @@ export function ReportDetailScreen(): React.JSX.Element {
         }}
         onCancel={() => setShowDeleteConfirm(false)}
       />
-
+      {/* Konfirmasi Hapus Catatan */}
+      <ConfirmationModal
+        visible={showDeleteNoteConfirm}
+        title="Hapus Catatan?"
+        message="Apakah kamu yakin ingin menghapus catatan laporan ini?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        tone="danger"
+        loading={isDeleting}
+        onConfirm={() => {
+          handleConfirmDeleteNote().catch(() => {});
+        }}
+        onCancel={() => setShowDeleteNoteConfirm(false)}
+      />
       <Toast
         visible={toast.visible}
         message={toast.message}
