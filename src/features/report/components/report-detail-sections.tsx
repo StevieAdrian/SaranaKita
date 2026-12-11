@@ -20,34 +20,54 @@ import {
 
 const WHITE_TINT = { tintColor: palette.white } as const;
 
+type DetailStatsProps = {
+  votes: number;
+  comments: number;
+  recommendations: number;
+  onRecommendationPress: () => void;
+};
+
 export function DetailStats({
   votes,
-  recommendations,
   comments,
-}: {
-  votes: number;
-  recommendations: number;
-  comments: number;
-}): React.JSX.Element {
-  const items = [
-    { label: 'Votes', value: votes },
-    { label: 'Rekomendasi', value: recommendations },
-    { label: 'Komentar', value: comments },
-  ];
+  recommendations,
+  onRecommendationPress,
+}: DetailStatsProps): React.JSX.Element {
+  const { theme } = useRole();
+
   return (
-    <View className="flex-row rounded-xl bg-primary py-4">
-      {items.map((item, i) => (
-        <View
-          key={item.label}
-          accessible
-          accessibilityLabel={`${item.value} ${item.label}`}
-          className={`flex-1 items-center ${i > 0 ? 'border-l border-white/40' : ''
-            }`}
-        >
-          <Text className="text-2xl font-bold text-white">{item.value}</Text>
-          <Text className="text-xs text-white/90">{item.label}</Text>
+    <View className="gap-3">
+      {/* Votes dan Komentar */}
+      <View className="flex-row gap-3">
+        <View className="flex-1 items-center justify-center rounded-[8px] bg-primary py-4">
+          <Text className="text-2xl font-bold text-white">{votes}</Text>
+          <Text className="text-xs text-white/90">Votes</Text>
         </View>
-      ))}
+
+        <View className="flex-1 items-center justify-center rounded-[8px] bg-primary py-4">
+          <Text className="text-2xl font-bold text-white">{comments}</Text>
+          <Text className="text-xs text-white/90">Komentar</Text>
+        </View>
+      </View>
+
+      <Pressable
+        onPress={onRecommendationPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${recommendations} rekomendasi guru. Lihat daftar rekomendasi`}
+        className="flex-row items-center justify-between rounded-[8px] bg-[#1E40AF] px-5 py-4 active:opacity-80"
+      >
+        <View className="flex-row items-center gap-3">
+          <Text className="text-2xl font-bold text-white pl-2">
+            {recommendations}
+          </Text>
+
+          <Text className="text-m font-semibold text-white">
+            Rekomendasi Guru
+          </Text>
+        </View>
+
+        <Text className="text-lg text-white">›</Text>
+      </Pressable>
     </View>
   );
 }
@@ -95,16 +115,29 @@ export function ReporterCard({
 }): React.JSX.Element {
   const { theme } = useRole();
   return (
-    <View style={{ borderColor: theme.borderSubtle }} className="flex-row items-center gap-3 rounded-xl border p-3">
+    <View
+      style={{ borderColor: theme.borderSubtle }}
+      className="flex-row items-center gap-3 rounded-xl border p-3"
+    >
       <Avatar name={name} uri={avatarUrl} size={44} />
       <View className="flex-1">
-        <Text style={{ color: theme.textMuted }} className="text-xs">Dilaporkan oleh</Text>
-        <Text numberOfLines={1} style={{ color: theme.textHeading }} className="text-base font-bold">
+        <Text style={{ color: theme.textMuted }} className="text-xs">
+          Dilaporkan oleh
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ color: theme.textHeading }}
+          className="text-base font-bold"
+        >
           {name}
         </Text>
-        <Text style={{ color: theme.textSecondary }} className="text-xs">{roleLabel}</Text>
+        <Text style={{ color: theme.textSecondary }} className="text-xs">
+          {roleLabel}
+        </Text>
       </View>
-      <Text style={{ color: theme.textMuted }} className="text-xs">{date}</Text>
+      <Text style={{ color: theme.textMuted }} className="text-xs">
+        {date}
+      </Text>
     </View>
   );
 }
@@ -137,16 +170,30 @@ export function ReportTimeline({
                 style={WHITE_TINT}
               />
             </View>
-            <View style={{ borderColor: theme.borderSubtle, backgroundColor: theme.surface }} className="flex-1 rounded-lg border p-3">
+            <View
+              style={{
+                borderColor: theme.borderSubtle,
+                backgroundColor: theme.surface,
+              }}
+              className="flex-1 rounded-lg border p-3"
+            >
               <View className="flex-row justify-between gap-2">
-                <Text style={{ color: theme.textHeading }} className="flex-1 font-semibold">
+                <Text
+                  style={{ color: theme.textHeading }}
+                  className="flex-1 font-semibold"
+                >
                   {copy.title}
                 </Text>
                 <Text style={{ color: theme.textMuted }} className="text-xs">
                   {formatShortDate(event.at)}
                 </Text>
               </View>
-              <Text style={{ color: theme.textSecondary }} className="mt-1 text-sm">{copy.body}</Text>
+              <Text
+                style={{ color: theme.textSecondary }}
+                className="mt-1 text-sm"
+              >
+                {copy.body}
+              </Text>
             </View>
           </View>
         );
@@ -210,7 +257,13 @@ export function CommentSection({
           <Text className="text-xs font-semibold text-primary">{count}</Text>
         </View>
       </View>
-      <View style={{ backgroundColor: theme.surfaceInput, borderColor: theme.borderInput }} className="gap-2 rounded-xl border p-3">
+      <View
+        style={{
+          backgroundColor: theme.surfaceInput,
+          borderColor: theme.borderInput,
+        }}
+        className="gap-2 rounded-xl border p-3"
+      >
         <View className="flex-row items-start gap-3">
           <Avatar name={userName} uri={null} size={32} />
           <TextInput
@@ -232,7 +285,7 @@ export function CommentSection({
           </Text>
           <Pressable
             onPress={() => {
-              handleSubmit().catch(() => { });
+              handleSubmit().catch(() => {});
             }}
             disabled={!canComment || !trimmedText || submitting}
             accessibilityRole="button"
@@ -241,10 +294,11 @@ export function CommentSection({
               busy: submitting,
             }}
             accessibilityLabel="Kirim komentar"
-            className={`min-h-[36px] justify-center rounded-lg px-5 ${canComment && trimmedText && !submitting
-              ? 'bg-primary'
-              : 'bg-gray-300'
-              }`}
+            className={`min-h-[36px] justify-center rounded-lg px-5 ${
+              canComment && trimmedText && !submitting
+                ? 'bg-primary'
+                : 'bg-gray-300'
+            }`}
           >
             {submitting ? (
               <ActivityIndicator size="small" color={palette.white} />
@@ -276,16 +330,25 @@ export function CommentSection({
       {comments.map(comment => (
         <View key={comment.id} className="flex-row items-start gap-3 py-1">
           <Avatar name={comment.authorName} uri={comment.avatarUrl} size={32} />
-          <View style={{ backgroundColor: theme.surfaceInput }} className="flex-1 gap-1 rounded-xl p-3">
+          <View
+            style={{ backgroundColor: theme.surfaceInput }}
+            className="flex-1 gap-1 rounded-xl p-3"
+          >
             <View className="flex-row items-center justify-between gap-2">
-              <Text style={{ color: theme.textHeading }} className="flex-1 text-sm font-semibold">
+              <Text
+                style={{ color: theme.textHeading }}
+                className="flex-1 text-sm font-semibold"
+              >
                 {comment.authorName}
               </Text>
               <Text className="text-xs text-gray-400">
                 {formatShortDate(comment.createdAt)}
               </Text>
             </View>
-            <Text style={{ color: theme.textBody }} className="text-sm leading-5">
+            <Text
+              style={{ color: theme.textBody }}
+              className="text-sm leading-5"
+            >
               {comment.commentText}
             </Text>
           </View>

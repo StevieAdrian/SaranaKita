@@ -24,6 +24,7 @@ export type ReportEngagementPerson = {
   readonly name: string;
   readonly avatarUrl: string | null;
   readonly reason?: string | null;
+  readonly createdAt: string;
 };
 
 export function getReportVotes(id: string): Promise<ReportEngagementPerson[]> {
@@ -63,6 +64,12 @@ export type ReportDetail = {
   readonly updatedBy: string | null;
   readonly recommendedByMe: boolean;
   readonly timeline: readonly ReportTimelineEvent[];
+  readonly note: {
+    readonly id: string;
+    readonly authorId: string;
+    readonly text: string;
+    readonly createdAt: string;
+  } | null;
 };
 
 export function getReportDetail(id: string): Promise<ReportDetail> {
