@@ -85,6 +85,13 @@ export function formatReporterRole(
   return role === 'siswa' && className ? `${label} Kelas ${className}` : label;
 }
 
+export function formatCommentAuthor(
+  name: string,
+  role: UserRole | null,
+): string {
+  return role ? `${name} - ${ROLE_LABELS[role]}` : name;
+}
+
 export function timelineCopy(type: ReportTimelineEvent['type']): {
   title: string;
   body: string;
