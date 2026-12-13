@@ -9,11 +9,13 @@ import {
 } from 'react-native';
 import checkIcon from '@/assets/images/check.png';
 import type { ReportComment, ReportTimelineEvent } from '@/services/report';
+import { ConfirmationModal } from '@/shared/components/ui';
 import { palette } from '@/shared/theme';
 import { useRole } from '@/shared/context/theme-context';
 import { COMMENT_MAX_LENGTH } from '../constants';
 import {
   formatShortDate,
+  formatCommentAuthor,
   initialOf,
   timelineCopy,
 } from '../utils/detail-format';
@@ -209,7 +211,12 @@ export type CommentSectionProps = {
   error: string | null;
   canComment: boolean;
   submitting: boolean;
+  currentUserId?: string;
+  updatingCommentId: string | null;
+  deletingCommentId: string | null;
   onSubmit: (text: string) => Promise<boolean>;
+  onUpdate: (commentId: string, text: string) => Promise<boolean>;
+  onDelete: (commentId: string) => Promise<boolean>;
   onRetry: () => void;
 };
 
@@ -220,11 +227,21 @@ export function CommentSection({
   error,
   canComment,
   submitting,
+  currentUserId,
+  updatingCommentId,
+  deletingCommentId,
   onSubmit,
+  onUpdate,
+  onDelete,
   onRetry,
 }: CommentSectionProps): React.JSX.Element {
   const { theme } = useRole();
   const [text, setText] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(
+    null,
+  );
+  const [editingText, setEditingText] = useState('');
+  const [deleteCommentId, setDeleteCommentId] = useState<string | null>(null);
   const trimmedText = text.trim();
   const handleSubmit = async () => {
     if (!trimmedText || submitting) {
@@ -232,6 +249,26 @@ export function CommentSection({
     }
     if (await onSubmit(trimmedText)) {
       setText('');
+    }
+  };
+
+  const handleUpdate = async (commentId: string) => {
+    const updatedText = editingText.trim();
+    if (!updatedText || updatingCommentId || deletingCommentId) {
+      return;
+    }
+    if (await onUpdate(commentId, updatedText)) {
+      setEditingCommentId(null);
+      setEditingText('');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteCommentId || deletingCommentId || updatingCommentId) {
+      return;
+    }
+    if (await onDelete(deleteCommentId)) {
+      setDeleteCommentId(null);
     }
   };
 
@@ -310,7 +347,7 @@ export function CommentSection({
       </View>
       {!canComment ? (
         <Text className="text-xs text-gray-500">
-          Hanya siswa yang dapat menambahkan komentar.
+          Silakan masuk untuk menambahkan komentar.
         </Text>
       ) : null}
       {error ? (
@@ -339,21 +376,118 @@ export function CommentSection({
                 style={{ color: theme.textHeading }}
                 className="flex-1 text-sm font-semibold"
               >
-                {comment.authorName}
+                {formatCommentAuthor(comment.authorName, comment.authorRole)}
               </Text>
               <Text className="text-xs text-gray-400">
                 {formatShortDate(comment.createdAt)}
               </Text>
             </View>
-            <Text
-              style={{ color: theme.textBody }}
-              className="text-sm leading-5"
-            >
-              {comment.commentText}
-            </Text>
+            {editingCommentId === comment.id ? (
+              <>
+                <TextInput
+                  value={editingText}
+                  onChangeText={setEditingText}
+                  maxLength={COMMENT_MAX_LENGTH}
+                  multiline
+                  autoFocus
+                  editable={!updatingCommentId && !deletingCommentId}
+                  accessibilityLabel="Edit komentar"
+                  style={{
+                    color: theme.textInput,
+                    borderColor: theme.borderInput,
+                  }}
+                  className="min-h-[72px] rounded-lg border p-2 text-sm"
+                />
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-xs text-gray-400">
+                    {editingText.length}/{COMMENT_MAX_LENGTH}
+                  </Text>
+                  <View className="flex-row gap-3">
+                    <Pressable
+                      onPress={() => {
+                        setEditingCommentId(null);
+                        setEditingText('');
+                      }}
+                      disabled={!!updatingCommentId}
+                      accessibilityRole="button"
+                      accessibilityLabel="Batal edit komentar"
+                    >
+                      <Text className="text-sm font-semibold text-gray-500">
+                        Batal
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        handleUpdate(comment.id).catch(() => {});
+                      }}
+                      disabled={
+                        !editingText.trim() ||
+                        !!updatingCommentId ||
+                        !!deletingCommentId
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel="Simpan perubahan komentar"
+                    >
+                      {updatingCommentId === comment.id ? (
+                        <ActivityIndicator size="small" color={palette.brand} />
+                      ) : (
+                        <Text className="text-sm font-semibold text-primary">
+                          Simpan
+                        </Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <Text
+                style={{ color: theme.textBody }}
+                className="text-sm leading-5"
+              >
+                {comment.commentText}
+              </Text>
+            )}
+            {currentUserId === comment.userId && editingCommentId !== comment.id ? (
+              <View className="flex-row justify-end gap-4 pt-1">
+                <Pressable
+                  onPress={() => {
+                    setEditingCommentId(comment.id);
+                    setEditingText(comment.commentText);
+                  }}
+                  disabled={!!updatingCommentId || !!deletingCommentId}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit komentar Anda"
+                >
+                  <Text className="text-xs font-semibold text-primary">Edit</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setDeleteCommentId(comment.id)}
+                  disabled={!!updatingCommentId || !!deletingCommentId}
+                  accessibilityRole="button"
+                  accessibilityLabel="Hapus komentar Anda"
+                >
+                  <Text style={{ color: theme.danger }} className="text-xs font-semibold">
+                    Hapus
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </View>
       ))}
+      <ConfirmationModal
+        visible={deleteCommentId !== null}
+        title="Hapus Komentar?"
+        message="Komentar yang dihapus tidak dapat dikembalikan. Yakin ingin menghapus?"
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        tone="danger"
+        loading={deleteCommentId === deletingCommentId}
+        onConfirm={() => {
+          handleDelete().catch(() => {});
+        }}
+        onCancel={() => setDeleteCommentId(null)}
+      />
     </View>
   );
 }

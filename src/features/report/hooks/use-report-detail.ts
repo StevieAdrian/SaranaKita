@@ -6,6 +6,8 @@ import {
   getReportDetail,
   createReportComment,
   getReportComments,
+  updateReportComment,
+  deleteReportComment,
   unvoteReport,
   voteReport,
   recommendReport,
@@ -29,12 +31,19 @@ export type UseReportDetail = {
   readonly comments: readonly ReportComment[];
   readonly commentsError: string | null;
   readonly submittingComment: boolean;
+  readonly updatingCommentId: string | null;
+  readonly deletingCommentId: string | null;
   readonly changingStatus: boolean;
   readonly reload: () => void;
   readonly toggleVote: () => Promise<string | null>;
   readonly toggleRecommendation: (reason?: string) => Promise<string | null>;
   readonly submitReject: () => Promise<string | null>;
   readonly submitComment: (text: string) => Promise<string | null>;
+  readonly updateComment: (
+    commentId: string,
+    text: string,
+  ) => Promise<string | null>;
+  readonly deleteComment: (commentId: string) => Promise<string | null>;
   readonly changeStatus: (
     input: UpdateReportStatusInput,
   ) => Promise<string | null>;
@@ -53,6 +62,12 @@ export function useReportDetail(reportId: string): UseReportDetail {
   const [comments, setComments] = useState<ReportComment[]>([]);
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [submittingComment, setSubmittingComment] = useState(false);
+  const [updatingCommentId, setUpdatingCommentId] = useState<string | null>(
+    null,
+  );
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(
+    null,
+  );
   const [changingStatus, setChangingStatus] = useState(false);
   const submittingCommentRef = useRef(false);
   const requestId = useRef(0);
@@ -226,6 +241,67 @@ export function useReportDetail(reportId: string): UseReportDetail {
     [report, submittingComment],
   );
 
+  const updateComment = useCallback(
+    async (commentId: string, text: string): Promise<string | null> => {
+      if (!report || updatingCommentId || deletingCommentId) {
+        return null;
+      }
+      const commentText = text.trim();
+      if (!commentText || commentText.length > COMMENT_MAX_LENGTH) {
+        return `Komentar harus berisi 1 sampai ${COMMENT_MAX_LENGTH} karakter.`;
+      }
+
+      setUpdatingCommentId(commentId);
+      try {
+        const updated = await updateReportComment(
+          report.id,
+          commentId,
+          commentText,
+        );
+        setComments(current =>
+          current.map(comment =>
+            comment.id === updated.id ? updated : comment,
+          ),
+        );
+        setCommentsError(null);
+        return null;
+      } catch (err) {
+        return toUserMessage(err);
+      } finally {
+        setUpdatingCommentId(null);
+      }
+    },
+    [deletingCommentId, report, updatingCommentId],
+  );
+
+  const deleteComment = useCallback(
+    async (commentId: string): Promise<string | null> => {
+      if (!report || deletingCommentId || updatingCommentId) {
+        return null;
+      }
+
+      setDeletingCommentId(commentId);
+      try {
+        await deleteReportComment(report.id, commentId);
+        setComments(current =>
+          current.filter(comment => comment.id !== commentId),
+        );
+        setReport(current =>
+          current
+            ? { ...current, comments: Math.max(0, current.comments - 1) }
+            : current,
+        );
+        setCommentsError(null);
+        return null;
+      } catch (err) {
+        return toUserMessage(err);
+      } finally {
+        setDeletingCommentId(null);
+      }
+    },
+    [deletingCommentId, report, updatingCommentId],
+  );
+
   const changeStatus = useCallback(
     async (input: UpdateReportStatusInput): Promise<string | null> => {
       if (!report || changingStatus) {
@@ -274,12 +350,16 @@ export function useReportDetail(reportId: string): UseReportDetail {
     comments,
     commentsError,
     submittingComment,
+    updatingCommentId,
+    deletingCommentId,
     changingStatus,
     reload,
     toggleVote,
     toggleRecommendation,
     submitReject,
     submitComment,
+    updateComment,
+    deleteComment,
     changeStatus,
     deleteCurrentReport,
   };

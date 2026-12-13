@@ -70,11 +70,15 @@ export function ReportDetailScreen(): React.JSX.Element {
     comments,
     commentsError,
     submittingComment,
+    updatingCommentId,
+    deletingCommentId,
     reload,
     toggleVote,
     toggleRecommendation,
     submitReject,
     submitComment,
+    updateComment,
+    deleteComment,
     deleteCurrentReport,
   } = useReportDetail(params.reportId);
 
@@ -285,7 +289,7 @@ export function ReportDetailScreen(): React.JSX.Element {
     (isAdmin || isStaff) && report?.status !== REPORT_STATUS.REJECTED;
 
   // Komentar
-  const canComment = isStudent || isAdmin;
+  const canComment = user?.role !== null && user?.role !== undefined;
 
   const handleCommentSubmit = async (text: string): Promise<boolean> => {
     const message = await submitComment(text);
@@ -297,6 +301,37 @@ export function ReportDetailScreen(): React.JSX.Element {
       });
       return false;
     }
+    return true;
+  };
+
+  const handleCommentUpdate = async (
+    commentId: string,
+    text: string,
+  ): Promise<boolean> => {
+    const message = await updateComment(commentId, text);
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return false;
+    }
+    setToast({
+      visible: true,
+      message: 'Komentar berhasil diperbarui.',
+      type: 'success',
+    });
+    return true;
+  };
+
+  const handleCommentDelete = async (commentId: string): Promise<boolean> => {
+    const message = await deleteComment(commentId);
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return false;
+    }
+    setToast({
+      visible: true,
+      message: 'Komentar berhasil dihapus.',
+      type: 'success',
+    });
     return true;
   };
 
@@ -547,7 +582,12 @@ export function ReportDetailScreen(): React.JSX.Element {
             error={commentsError}
             canComment={canComment}
             submitting={submittingComment}
+            currentUserId={user?.id}
+            updatingCommentId={updatingCommentId}
+            deletingCommentId={deletingCommentId}
             onSubmit={handleCommentSubmit}
+            onUpdate={handleCommentUpdate}
+            onDelete={handleCommentDelete}
             onRetry={reload}
           />
           <EvaluasiSheet

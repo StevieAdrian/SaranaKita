@@ -38,6 +38,8 @@ export {
   getReportVotes,
   getReportRecommendations,
   createReportComment,
+  updateReportComment,
+  deleteReportComment,
   rejectReport,
   updateReportStatus,
   type ReportComment,
