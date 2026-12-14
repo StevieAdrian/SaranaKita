@@ -12,6 +12,7 @@ import {
   removeRecommendation,
   rejectReport as rejectReportApi,
   updateReportStatus as updateReportStatusApi,
+  deleteReport,
   type ReportDetail,
   type ReportComment,
   type UpdateReportStatusInput,
@@ -37,6 +38,8 @@ export type UseReportDetail = {
   readonly changeStatus: (
     input: UpdateReportStatusInput,
   ) => Promise<string | null>;
+  readonly deleting: boolean;
+  readonly deleteCurrentReport: () => Promise<string | null>;
 };
 
 export function useReportDetail(reportId: string): UseReportDetail {
@@ -53,6 +56,7 @@ export function useReportDetail(reportId: string): UseReportDetail {
   const [changingStatus, setChangingStatus] = useState(false);
   const submittingCommentRef = useRef(false);
   const requestId = useRef(0);
+  const [deleting, setDeleting] = useState(false);
 
   const reload = useCallback(() => {
     const id = ++requestId.current;
@@ -157,11 +161,11 @@ export function useReportDetail(reportId: string): UseReportDetail {
         setReport(current =>
           current
             ? {
-              ...current,
-              recommendations: result.recommendations,
-              recommendedByMe: result.recommendedByMe,
-              priorityScore: result.priorityScore,
-            }
+                ...current,
+                recommendations: result.recommendations,
+                recommendedByMe: result.recommendedByMe,
+                priorityScore: result.priorityScore,
+              }
             : current,
         );
         return null;
@@ -182,9 +186,7 @@ export function useReportDetail(reportId: string): UseReportDetail {
     try {
       await rejectReportApi(report.id);
       setReport(current =>
-        current
-          ? { ...current, status: REPORT_STATUS.REJECTED }
-          : current,
+        current ? { ...current, status: REPORT_STATUS.REJECTED } : current,
       );
 
       return null;
@@ -243,6 +245,22 @@ export function useReportDetail(reportId: string): UseReportDetail {
     },
     [report, changingStatus],
   );
+  const deleteCurrentReport = useCallback(async (): Promise<string | null> => {
+    if (!report || deleting) {
+      return null;
+    }
+
+    setDeleting(true);
+
+    try {
+      await deleteReport(report.id);
+      return null;
+    } catch (err) {
+      return toUserMessage(err);
+    } finally {
+      setDeleting(false);
+    }
+  }, [report, deleting]);
 
   return {
     report,
@@ -252,6 +270,7 @@ export function useReportDetail(reportId: string): UseReportDetail {
     voting,
     recommending,
     rejecting,
+    deleting,
     comments,
     commentsError,
     submittingComment,
@@ -262,5 +281,6 @@ export function useReportDetail(reportId: string): UseReportDetail {
     submitReject,
     submitComment,
     changeStatus,
+    deleteCurrentReport,
   };
 }

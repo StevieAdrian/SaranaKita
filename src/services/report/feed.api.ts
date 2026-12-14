@@ -82,19 +82,19 @@ export type ReportNote = {
   readonly created_at: string;
 };
 
-export type ReportEvaluasi = {
-  readonly id: string;
-  readonly report_id: string;
-  readonly evaluator_id: string;
-  readonly rate: number | null;
-  readonly notes: string | null;
-  readonly created_at: string;
-};
+  export type ReportEvaluasi = {
+    readonly id: string;
+    readonly report_id: string;
+    readonly evaluator_id: string;
+    readonly rate: number | null;
+    readonly notes: string | null;
+    readonly created_at: string;
+  };
 
-export type CreateReportEvaluasiInput = {
-  readonly rate: number;
-  readonly notes?: string;
-};
+  export type CreateReportEvaluasiInput = {
+    readonly rate: number;
+    readonly notes?: string;
+  };
 
 type QueryValue = string | number | readonly string[] | undefined;
 
