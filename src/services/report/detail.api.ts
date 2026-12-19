@@ -92,6 +92,26 @@ export function createReportComment(
   );
 }
 
+export function updateReportComment(
+  reportId: string,
+  commentId: string,
+  commentText: string,
+): Promise<ReportComment> {
+  return apiClient.patch<ReportComment>(
+    `/reports/${encodeURIComponent(reportId)}/comments/${encodeURIComponent(commentId)}`,
+    { commentText },
+  );
+}
+
+export function deleteReportComment(
+  reportId: string,
+  commentId: string,
+): Promise<{ id: string }> {
+  return apiClient.delete<{ id: string }>(
+    `/reports/${encodeURIComponent(reportId)}/comments/${encodeURIComponent(commentId)}`,
+  );
+}
+
 export type RejectReportResult = {
   readonly reportId: string;
   readonly status: string;

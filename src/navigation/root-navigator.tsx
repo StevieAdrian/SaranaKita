@@ -26,6 +26,7 @@ import type { RootStackParamList } from './types';
 import { ReportEvaluationsScreen } from '@/features/history/screen/report-evaluations-screen';
 import { NotificationsScreen } from '@/features/notifications';
 import { ActionRequiredReportsScreen } from '@/features/home/screens/action-required-reports-screen';
+import { AllReportsScreen } from '@/features/home/screens/all-reports-screen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -85,6 +86,10 @@ export function RootNavigator(): React.JSX.Element {
             <Stack.Screen
               name="ActionRequiredReports"
               component={ActionRequiredReportsScreen}
+            />
+            <Stack.Screen
+              name="AllReports"
+              component={AllReportsScreen}
             />
           </Stack.Group>
         )}
