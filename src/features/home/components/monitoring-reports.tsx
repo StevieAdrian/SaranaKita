@@ -10,7 +10,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { USER_ROLE, type UserRole } from '@/services/auth';
-import type { FeedReport } from '@/services/report';
+import { REPORT_STATUS, type FeedReport } from '@/services/report';
 import type { RootStackParamList } from '@/navigation/types';
 import { MonitoringReportCard } from '@/shared/components/report';
 import { ChipTabs } from '@/shared/components/ui';
@@ -19,7 +19,12 @@ import { palette } from '@/shared/theme';
 import { toDisplayDate } from '@/features/home/utils/feed';
 import { useAllReports } from '@/features/statistic/hooks/use-all-reports';
 
-type MonitoringFilter = 'all' | 'mine' | 'supported' | 'recommended';
+type MonitoringFilter =
+  | 'all'
+  | 'mine'
+  | 'supported'
+  | 'recommended'
+  | 'handled';
 
 type MonitoringReportsProps = {
   role: UserRole;
@@ -40,6 +45,17 @@ function formatRemaining(ms: number): string {
   ]
     .map(value => String(value).padStart(2, '0'))
     .join(':');
+}
+
+function isHandledBy(report: FeedReport, userId?: string): boolean {
+  if (!userId) {
+    return false;
+  }
+  return (
+    report.verifiedBy === userId ||
+    report.rejectedBy === userId ||
+    report.updatedBy === userId
+  );
 }
 
 export function MonitoringReports({
@@ -68,12 +84,16 @@ export function MonitoringReports({
       { label: 'Laporan Saya', value: 'mine' },
     ];
 
-    if (role === USER_ROLE.SISWA || role === USER_ROLE.ADMINISTRATOR) {
+    if (role === USER_ROLE.SISWA) {
       result.push({ label: 'Didukung', value: 'supported' });
     }
 
     if (role === USER_ROLE.GURU) {
       result.push({ label: 'Direkomendasi', value: 'recommended' });
+    }
+
+    if (role === USER_ROLE.STAFF) {
+      result.push({ label: 'Ditangani', value: 'handled' });
     }
 
     return result;
@@ -87,11 +107,13 @@ export function MonitoringReports({
         return reports.filter(report => report.votedByMe);
       case 'recommended':
         return reports.filter(report => report.recommendedByMe);
+      case 'handled':
+        return reports.filter(report => isHandledBy(report, currentUserId));
       default:
         return role === USER_ROLE.SISWA ? reports.filter(report => report.reporter_id === currentUserId || report.votedByMe)
           : role === USER_ROLE.GURU ? reports.filter(report => report.reporter_id === currentUserId || report.recommendedByMe)
-          : role === USER_ROLE.STAFF ? reports.filter(report => report.reporter_id === currentUserId) 
-          : role === USER_ROLE.ADMINISTRATOR ? reports.filter(report =>report.reporter_id === currentUserId || report.votedByMe)
+          : role === USER_ROLE.STAFF ? reports.filter(report => report.reporter_id === currentUserId || isHandledBy(report, currentUserId))
+          : role === USER_ROLE.ADMINISTRATOR ? reports.filter(report => report.status !== REPORT_STATUS.DONE)
           : reports;
     }
   }, [reports, filter, currentUserId, role]);

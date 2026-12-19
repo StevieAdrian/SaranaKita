@@ -70,11 +70,15 @@ export function ReportDetailScreen(): React.JSX.Element {
     comments,
     commentsError,
     submittingComment,
+    updatingCommentId,
+    deletingCommentId,
     reload,
     toggleVote,
     toggleRecommendation,
     submitReject,
     submitComment,
+    updateComment,
+    deleteComment,
     deleteCurrentReport,
   } = useReportDetail(params.reportId);
 
@@ -117,6 +121,9 @@ export function ReportDetailScreen(): React.JSX.Element {
     }
   };
   const [showRecommendSheet, setShowRecommendSheet] = useState(false);
+  const [showUnvoteConfirm, setShowUnvoteConfirm] = useState(false);
+  const [showRemoveRecommendationConfirm, setShowRemoveRecommendationConfirm] =
+    useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDeleteNoteConfirm, setShowDeleteNoteConfirm] = useState(false);
@@ -285,7 +292,7 @@ export function ReportDetailScreen(): React.JSX.Element {
     (isAdmin || isStaff) && report?.status !== REPORT_STATUS.REJECTED;
 
   // Komentar
-  const canComment = isStudent || isAdmin;
+  const canComment = isStudent;
 
   const handleCommentSubmit = async (text: string): Promise<boolean> => {
     const message = await submitComment(text);
@@ -300,6 +307,37 @@ export function ReportDetailScreen(): React.JSX.Element {
     return true;
   };
 
+  const handleCommentUpdate = async (
+    commentId: string,
+    text: string,
+  ): Promise<boolean> => {
+    const message = await updateComment(commentId, text);
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return false;
+    }
+    setToast({
+      visible: true,
+      message: 'Komentar berhasil diperbarui.',
+      type: 'success',
+    });
+    return true;
+  };
+
+  const handleCommentDelete = async (commentId: string): Promise<boolean> => {
+    const message = await deleteComment(commentId);
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return false;
+    }
+    setToast({
+      visible: true,
+      message: 'Komentar berhasil dihapus.',
+      type: 'success',
+    });
+    return true;
+  };
+
   const handleVote = async () => {
     const message = await toggleVote();
     if (message) {
@@ -309,6 +347,23 @@ export function ReportDetailScreen(): React.JSX.Element {
         type: 'error',
       });
     }
+  };
+
+  const handleVotePress = () => {
+    if (report?.votedByMe) {
+      setShowUnvoteConfirm(true);
+      return;
+    }
+    handleVote().catch(() => {});
+  };
+
+  const handleConfirmUnvote = async () => {
+    const message = await toggleVote();
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return;
+    }
+    setShowUnvoteConfirm(false);
   };
 
   const handleRecommendation = async (reason: string) => {
@@ -321,6 +376,23 @@ export function ReportDetailScreen(): React.JSX.Element {
         type: 'error',
       });
     }
+  };
+
+  const handleRecommendationPress = () => {
+    if (report?.recommendedByMe) {
+      setShowRemoveRecommendationConfirm(true);
+      return;
+    }
+    setShowRecommendSheet(true);
+  };
+
+  const handleConfirmRemoveRecommendation = async () => {
+    const message = await toggleRecommendation();
+    if (message) {
+      setToast({ visible: true, message, type: 'error' });
+      return;
+    }
+    setShowRemoveRecommendationConfirm(false);
   };
 
   const handleEdit = () => {
@@ -547,7 +619,12 @@ export function ReportDetailScreen(): React.JSX.Element {
             error={commentsError}
             canComment={canComment}
             submitting={submittingComment}
+            currentUserId={isStudent ? user?.id : undefined}
+            updatingCommentId={updatingCommentId}
+            deletingCommentId={deletingCommentId}
             onSubmit={handleCommentSubmit}
+            onUpdate={handleCommentUpdate}
+            onDelete={handleCommentDelete}
             onRetry={reload}
           />
           <EvaluasiSheet
@@ -590,9 +667,7 @@ export function ReportDetailScreen(): React.JSX.Element {
           style={{ paddingBottom: insets.bottom + 12 }}
         >
           <Pressable
-            onPress={() => {
-              handleVote().catch(() => {});
-            }}
+            onPress={handleVotePress}
             disabled={voting}
             accessibilityRole="button"
             accessibilityState={{
@@ -656,7 +731,7 @@ export function ReportDetailScreen(): React.JSX.Element {
           }}
         >
           <Pressable
-            onPress={() => setShowRecommendSheet(true)}
+            onPress={handleRecommendationPress}
             disabled={recommending || rejecting}
             accessibilityRole="button"
             accessibilityLabel={
@@ -801,6 +876,32 @@ export function ReportDetailScreen(): React.JSX.Element {
         onClose={() => setShowNoteSheet(false)}
         onSave={handleAddNote}
         buttonColor={isTeacher ? palette.teacherPrimary : palette.primary}
+      />
+      <ConfirmationModal
+        visible={showUnvoteConfirm}
+        title="Batalkan Dukungan?"
+        message="Yakin ingin membatalkan dukungan untuk laporan ini?"
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        loading={voting}
+        onConfirm={() => {
+          handleConfirmUnvote().catch(() => {});
+        }}
+        onCancel={() => setShowUnvoteConfirm(false)}
+      />
+      <ConfirmationModal
+        visible={showRemoveRecommendationConfirm}
+        title="Batalkan Rekomendasi?"
+        message="Yakin ingin membatalkan rekomendasi untuk laporan ini?"
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        loading={recommending}
+        onConfirm={() => {
+          handleConfirmRemoveRecommendation().catch(() => {});
+        }}
+        onCancel={() => setShowRemoveRecommendationConfirm(false)}
       />
       {/* Konfirmasi Tolak */}
       <ConfirmationModal

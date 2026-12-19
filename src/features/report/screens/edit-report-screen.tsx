@@ -42,7 +42,7 @@ export function EditReportScreen(): React.JSX.Element {
   const navigation = useNavigation();
   const route = useRoute<EditRoute>();
   const insets = useSafeAreaInsets();
-  const { theme } = useRole();
+  const { theme, currentRole } = useRole();
   const reportId = route.params.reportId;
 
   const {
@@ -149,7 +149,11 @@ export function EditReportScreen(): React.JSX.Element {
 
   return (
     <View className="flex-1" style={{ backgroundColor: theme.background }}>
-      <ScreenHeader title="Edit Laporan" onBack={navigation.goBack} />
+      <ScreenHeader
+        title="Edit Laporan"
+        onBack={navigation.goBack}
+        role={currentRole}
+      />
 
       {loading ? (
         <View className="flex-1 items-center justify-center">

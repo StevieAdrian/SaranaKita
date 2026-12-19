@@ -40,7 +40,7 @@ const SCROLL_CONTENT = { flexGrow: 1, paddingHorizontal: 16 } as const;
 export function CreateReportScreen(): React.JSX.Element {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { theme } = useRole();
+  const { theme, currentRole } = useRole();
   const {
     values,
     errors,
@@ -99,7 +99,11 @@ export function CreateReportScreen(): React.JSX.Element {
 
   return (
     <View className="flex-1" style={{ backgroundColor: theme.background }}>
-      <ScreenHeader title="Buat Laporan" onBack={navigation.goBack} />
+      <ScreenHeader
+        title="Buat Laporan"
+        onBack={navigation.goBack}
+        role={currentRole}
+      />
 
       <KeyboardAvoidingView
         className="flex-1"

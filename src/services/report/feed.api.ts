@@ -16,6 +16,9 @@ export type FeedReport = {
   readonly reporterName: string;
   readonly reporterClass: string | null;
   readonly createdAt: string;
+  readonly verifiedBy: string | null;
+  readonly rejectedBy: string | null;
+  readonly updatedBy: string | null;
   readonly votes: number;
   readonly comments: number;
   readonly recommendations: number;
