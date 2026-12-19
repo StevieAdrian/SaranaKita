@@ -61,6 +61,12 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
   >(null);
   const [recommendationSubmitting, setRecommendationSubmitting] =
     useState(false);
+  const [unvoteReportId, setUnvoteReportId] = useState<string | null>(null);
+  const [unrecommendReportId, setUnrecommendReportId] = useState<string | null>(
+    null,
+  );
+  const [unvoteSubmitting, setUnvoteSubmitting] = useState(false);
+  const [unrecommendSubmitting, setUnrecommendSubmitting] = useState(false);
 
   const [noteSheetVisible, setNoteSheetVisible] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
@@ -108,7 +114,11 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
   );
 
   const handleVote = useCallback(
-    async (id: string) => {
+    async (id: string, votedByMe: boolean) => {
+      if (votedByMe) {
+        setUnvoteReportId(id);
+        return;
+      }
       const message = await vote(id);
       if (message) {
         setToast({
@@ -127,16 +137,49 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
         setRecommendationReportId(id);
         return;
       }
-      const message = await recommend(id);
+      setUnrecommendReportId(id);
+    },
+    [],
+  );
+
+  const handleConfirmUnvote = useCallback(async () => {
+    if (!unvoteReportId || unvoteSubmitting) return;
+    setUnvoteSubmitting(true);
+    try {
+      const message = await vote(unvoteReportId);
       if (message) {
         setToast({
           visible: true,
           message,
           type: 'error',
         });
+        return;
       }
-    },
-    [recommend],
+      setUnvoteReportId(null);
+    } finally {
+      setUnvoteSubmitting(false);
+    }
+  }, [unvoteReportId, unvoteSubmitting, vote]);
+
+  const handleConfirmRemoveRecommendation = useCallback(async () => {
+    if (!unrecommendReportId || unrecommendSubmitting) return;
+    setUnrecommendSubmitting(true);
+    try {
+      const message = await recommend(unrecommendReportId);
+      if (message) {
+        setToast({
+          visible: true,
+          message,
+          type: 'error',
+        });
+        return;
+      }
+      setUnrecommendReportId(null);
+    } finally {
+      setUnrecommendSubmitting(false);
+    }
+  },
+    [recommend, unrecommendReportId, unrecommendSubmitting],
   );
 
   const handleRecommendationSubmit = useCallback(
@@ -291,7 +334,7 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
                       ? `Batalkan vote untuk ${item.title}`
                       : `Vote ${item.title}`,
                     onPress: () => {
-                      handleVote(item.id).catch(() => { });
+                      handleVote(item.id, item.votedByMe).catch(() => { });
                     },
                   }
             }
@@ -358,6 +401,7 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
       <View className="px-5">
         <SectionHeader
           title={isTeacher ? 'Semua Laporan Sekolah' : 'Semua Laporan'}
+          onActionPress={() => navigation.navigate('AllReports')}
         />
       </View>
     </View>
@@ -439,6 +483,32 @@ function ReportHomeScreen({ role }: { role: HomeRole }): React.JSX.Element {
           handleRecommendationSubmit(reason).catch(() => { });
         }}
         onCancel={() => setRecommendationReportId(null)}
+      />
+      <ConfirmationModal
+        visible={unvoteReportId !== null}
+        title="Batalkan Vote?"
+        message="Yakin ingin membatalkan vote untuk laporan ini?"
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        loading={unvoteSubmitting}
+        onConfirm={() => {
+          handleConfirmUnvote().catch(() => {});
+        }}
+        onCancel={() => setUnvoteReportId(null)}
+      />
+      <ConfirmationModal
+        visible={unrecommendReportId !== null}
+        title="Batalkan Rekomendasi?"
+        message="Yakin ingin membatalkan rekomendasi untuk laporan ini?"
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Kembali"
+        tone="danger"
+        loading={unrecommendSubmitting}
+        onConfirm={() => {
+          handleConfirmRemoveRecommendation().catch(() => {});
+        }}
+        onCancel={() => setUnrecommendReportId(null)}
       />
       <ReportNoteSheet
         visible={noteSheetVisible}

@@ -15,7 +15,6 @@ import { useRole } from '@/shared/context/theme-context';
 import { COMMENT_MAX_LENGTH } from '../constants';
 import {
   formatShortDate,
-  formatCommentAuthor,
   initialOf,
   timelineCopy,
 } from '../utils/detail-format';
@@ -347,7 +346,7 @@ export function CommentSection({
       </View>
       {!canComment ? (
         <Text className="text-xs text-gray-500">
-          Silakan masuk untuk menambahkan komentar.
+          Hanya siswa yang dapat menambahkan komentar.
         </Text>
       ) : null}
       {error ? (
@@ -376,7 +375,7 @@ export function CommentSection({
                 style={{ color: theme.textHeading }}
                 className="flex-1 text-sm font-semibold"
               >
-                {formatCommentAuthor(comment.authorName, comment.authorRole)}
+                {comment.authorName}
               </Text>
               <Text className="text-xs text-gray-400">
                 {formatShortDate(comment.createdAt)}

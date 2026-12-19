@@ -50,6 +50,7 @@ export type RootStackParamList = {
   };
   Notifications: undefined;
   ActionRequiredReports: undefined;
+  AllReports: undefined;
 };
 
 declare global {
