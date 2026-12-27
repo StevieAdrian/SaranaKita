@@ -13,8 +13,7 @@ import { USER_ROLE, type UserRole } from '@/services/auth';
 import type { FeedReport } from '@/services/report';
 import type { RootStackParamList } from '@/navigation/types';
 import { MonitoringReportCard } from '@/shared/components/report';
-import { ChipTabs } from '@/shared/components/ui';
-import { SectionHeader } from '@/shared/components/ui';
+import { ChipTabs, SearchBar, SectionHeader } from '@/shared/components/ui';
 import { palette } from '@/shared/theme';
 import { toDisplayDate } from '@/features/home/utils/feed';
 import { useAllReports } from '@/features/statistic/hooks/use-all-reports';
@@ -64,6 +63,7 @@ export function MonitoringReports({
   ListHeaderComponent,
 }: MonitoringReportsProps): React.JSX.Element {
   const [filter, setFilter] = useState<MonitoringFilter>('all');
+  const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const { reports, loading, loadingMore, error, hasMore, refresh, loadMore } =
     useAllReports();
@@ -100,26 +100,34 @@ export function MonitoringReports({
   }, [role]);
 
   const filteredReports = useMemo(() => {
+    const search = query.trim().toLocaleLowerCase();
+    const matchingReports = search
+      ? reports.filter(report =>
+          [report.title, report.location, report.reporterName].some(value =>
+            value.toLocaleLowerCase().includes(search),
+          ),
+        )
+      : reports;
     switch (filter) {
       case 'mine':
-        return reports.filter(report => report.reporter_id === currentUserId);
+        return matchingReports.filter(report => report.reporter_id === currentUserId);
       case 'supported':
-        return reports.filter(report => report.votedByMe);
+        return matchingReports.filter(report => report.votedByMe);
       case 'recommended':
-        return reports.filter(report => report.recommendedByMe);
+        return matchingReports.filter(report => report.recommendedByMe);
       case 'handled':
-        return reports.filter(report => isHandledBy(report, currentUserId));
+        return matchingReports.filter(report => isHandledBy(report, currentUserId));
       default:
-        return role === USER_ROLE.SISWA ? reports.filter(report => report.reporter_id === currentUserId || report.votedByMe)
-          : role === USER_ROLE.GURU ? reports.filter(report => report.reporter_id === currentUserId || report.recommendedByMe)
-          : role === USER_ROLE.STAFF ? reports.filter(report => report.reporter_id === currentUserId || isHandledBy(report, currentUserId))
-          : reports;
+        return role === USER_ROLE.SISWA ? matchingReports.filter(report => report.reporter_id === currentUserId || report.votedByMe)
+          : role === USER_ROLE.GURU ? matchingReports.filter(report => report.reporter_id === currentUserId || report.recommendedByMe)
+          : role === USER_ROLE.STAFF ? matchingReports.filter(report => report.reporter_id === currentUserId || isHandledBy(report, currentUserId))
+          : matchingReports;
     }
-  }, [reports, filter, currentUserId, role]);
+  }, [reports, filter, currentUserId, role, query]);
 
   // Filters are applied locally, so scan remaining pages to avoid missing
   // matches when a page contains few or no relevant reports.
-  const hasClientFilter = filter !== 'all' || role !== USER_ROLE.ADMINISTRATOR;
+  const hasClientFilter = filter !== 'all' || role !== USER_ROLE.ADMINISTRATOR || query.trim().length > 0;
   useEffect(() => {
     if (hasClientFilter && hasMore && !loading && !loadingMore && !error) {
       loadMore();
@@ -173,6 +181,11 @@ export function MonitoringReports({
       {ListHeaderComponent}
       <View className="gap-4 px-5 pb-4 pt-2">
         <SectionHeader title="Daftar Monitoring Laporan" />
+        <SearchBar
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Cari laporan"
+        />
         <ChipTabs
           options={options}
           value={filter}
@@ -249,6 +262,7 @@ export function MonitoringReports({
         }
       }}
       onEndReachedThreshold={0.5}
+      keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={LIST_CONTENT}
     />
