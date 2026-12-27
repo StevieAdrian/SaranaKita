@@ -10,7 +10,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { USER_ROLE, type UserRole } from '@/services/auth';
-import { REPORT_STATUS, type FeedReport } from '@/services/report';
+import type { FeedReport } from '@/services/report';
 import type { RootStackParamList } from '@/navigation/types';
 import { MonitoringReportCard } from '@/shared/components/report';
 import { ChipTabs } from '@/shared/components/ui';
@@ -113,10 +113,18 @@ export function MonitoringReports({
         return role === USER_ROLE.SISWA ? reports.filter(report => report.reporter_id === currentUserId || report.votedByMe)
           : role === USER_ROLE.GURU ? reports.filter(report => report.reporter_id === currentUserId || report.recommendedByMe)
           : role === USER_ROLE.STAFF ? reports.filter(report => report.reporter_id === currentUserId || isHandledBy(report, currentUserId))
-          : role === USER_ROLE.ADMINISTRATOR ? reports.filter(report => report.status !== REPORT_STATUS.DONE)
           : reports;
     }
   }, [reports, filter, currentUserId, role]);
+
+  // Filters are applied locally, so scan remaining pages to avoid missing
+  // matches when a page contains few or no relevant reports.
+  const hasClientFilter = filter !== 'all' || role !== USER_ROLE.ADMINISTRATOR;
+  useEffect(() => {
+    if (hasClientFilter && hasMore && !loading && !loadingMore && !error) {
+      loadMore();
+    }
+  }, [hasClientFilter, hasMore, loading, loadingMore, error, loadMore]);
 
   const canManage =
     role === USER_ROLE.STAFF || role === USER_ROLE.ADMINISTRATOR;
@@ -163,7 +171,7 @@ export function MonitoringReports({
   const header = (
     <View className="gap-4">
       {ListHeaderComponent}
-      <View className="gap-4 px-5 pt-2">
+      <View className="gap-4 px-5 pb-4 pt-2">
         <SectionHeader title="Daftar Monitoring Laporan" />
         <ChipTabs
           options={options}
@@ -176,7 +184,7 @@ export function MonitoringReports({
   );
 
   const renderEmpty = () => {
-    if (loading) {
+    if (loading || loadingMore || (hasClientFilter && hasMore && !error)) {
       return (
         <View className="py-8">
           <ActivityIndicator />
@@ -221,16 +229,22 @@ export function MonitoringReports({
       ItemSeparatorComponent={ItemSeparator}
       ListEmptyComponent={renderEmpty}
       ListFooterComponent={
-        loadingMore ? (
+        loadingMore && filteredReports.length > 0 ? (
           <View className="items-center py-4">
             <ActivityIndicator color={palette.primary} />
           </View>
+        ) : error && filteredReports.length > 0 ? (
+          <Text
+            className="px-5 py-4 text-center font-semibold"
+            style={{ color: palette.primary }}
+            onPress={loadMore}
+          >
+            Gagal memuat laporan. Coba lagi
+          </Text>
         ) : undefined
       }
       onEndReached={() => {
-        // Infinite scroll hanya untuk tab "Semua"; tab lain difilter
-        // client-side sehingga tidak perlu memuat halaman tambahan.
-        if (filter === 'all' && hasMore) {
+        if (hasMore && !error) {
           loadMore();
         }
       }}

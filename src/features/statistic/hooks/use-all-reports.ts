@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { toUserMessage } from '@/services/api';
 import { listReports, type FeedReport } from '@/services/report';
@@ -23,11 +24,13 @@ export function useAllReports(): UseAllReports {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const requestId = useRef(0);
+  const loadingMoreRef = useRef(false);
 
   const loadFirstPage = useCallback(async () => {
     const activeRequest = ++requestId.current;
     setLoading(true);
     setLoadingMore(false);
+    loadingMoreRef.current = false;
     setError(null);
     try {
       const result = await listReports({ page: 1, limit: PAGE_SIZE });
@@ -48,18 +51,21 @@ export function useAllReports(): UseAllReports {
     }
   }, []);
 
-  useEffect(() => {
-    loadFirstPage().catch(() => {});
-    return () => {
-      requestId.current += 1;
-    };
-  }, [loadFirstPage]);
+  useFocusEffect(
+    useCallback(() => {
+      loadFirstPage().catch(() => {});
+      return () => {
+        requestId.current += 1;
+      };
+    }, [loadFirstPage]),
+  );
 
   const loadMore = useCallback(() => {
-    if (loading || loadingMore || page >= totalPages) return;
+    if (loading || loadingMoreRef.current || page >= totalPages) return;
     const nextPage = page + 1;
     const activeRequest = requestId.current;
 
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setError(null);
 
@@ -75,9 +81,12 @@ export function useAllReports(): UseAllReports {
         if (activeRequest === requestId.current) setError(toUserMessage(err));
       })
       .finally(() => {
-        if (activeRequest === requestId.current) setLoadingMore(false);
+        if (activeRequest === requestId.current) {
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       });
-  }, [loading, loadingMore, page, totalPages]);
+  }, [loading, page, totalPages]);
 
   return {
     reports,
