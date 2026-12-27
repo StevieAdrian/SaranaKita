@@ -51,7 +51,9 @@ export function MonitoringReportCard({
   const detailColor = detailTone === 'dark' ? palette.black : theme.primary;
 
   return (
-    <View
+    <Pressable
+      onPress={onPress}
+      accessible={false}
       style={{ backgroundColor: theme.surface }}
       className="overflow-hidden rounded-lg py-2"
     >
@@ -151,7 +153,10 @@ export function MonitoringReportCard({
 
         {showEdit && onEditPress ? (
           <Pressable
-            onPress={onEditPress}
+            onPress={event => {
+              event.stopPropagation();
+              onEditPress();
+            }}
             accessibilityRole="button"
             accessibilityLabel={`Ubah laporan ${title}`}
             style={{ backgroundColor: palette.black }}
@@ -163,7 +168,10 @@ export function MonitoringReportCard({
           </Pressable>
         ) : onPress ? (
           <Pressable
-            onPress={onPress}
+            onPress={event => {
+              event.stopPropagation();
+              onPress();
+            }}
             accessibilityRole="button"
             accessibilityLabel={`${detailLabel} ${title}, ${location}`}
             style={{ backgroundColor: detailColor }}
@@ -175,6 +183,6 @@ export function MonitoringReportCard({
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Pressable>
   );
 }
